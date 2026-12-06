@@ -108,16 +108,14 @@
   <button class="btn" id="ndsiBtn" onclick="toggleNDSI()">NDSI Snow/Ice</button>
   <div class="spacer"></div>
   <select class="lsel" id="layerSelect" onchange="setLayer(this.value)">
-    <option value="modis">MODIS Terra</option>
-    <option value="viirs">VIIRS SNPP</option>
-    <option value="aqua">MODIS Aqua</option>
-  </select>
+    <option value="auto">Automatic · archive / NOAA-21</option><option value="noaa21">VIIRS NOAA-21</option><option value="noaa20">VIIRS NOAA-20</option><option value="modis">MODIS Terra archive</option><option value="viirs">Suomi NPP archive</option><option value="aqua">MODIS Aqua</option>
+  </select><p id="satelliteStatus" role="status" style="font-size:11px;max-width:300px">NASA imagery source and date</p>
 </div>
 <div class="main">
   <div id="map">
-    <div class="fo" id="futureOverlay"><h2>📡 <span>Future Date</span></h2><p>No imagery exists for a future date.<br>Previous-day imagery at 40% opacity, if available.<br>See sidebar for the spring planning reference.</p></div>
+    <div class="fo" id="futureOverlay"><h2>📡 <span>Future Date</span></h2><p>No imagery exists for a future date.<br>Recent available-date request at 40% opacity, if available.<br>See sidebar for the spring planning reference.</p></div>
     <div class="ndleg" id="ndsiLegend">
-      <h4>MODIS NDSI Snow Cover</h4>
+      <h4>NASA NDSI Snow Cover</h4>
       <div class="nr"><div class="ns" style="background:#fff"></div>High snow/ice (NDSI 80-100)</div>
       <div class="nr"><div class="ns" style="background:#5cf0ff"></div>Moderate snow/ice (NDSI 40-80)</div>
       <div class="nr"><div class="ns" style="background:#0dffff"></div>Low snow/ice (NDSI 1-40)</div>
@@ -146,7 +144,7 @@
       <div id="probCards"></div>
     </div>
     <div class="ss">
-      <div class="st">Historical Imagery <span class="tag" id="histTag">MODIS 2001-2025</span></div>
+      <div class="st">Historical Imagery <span class="tag" id="histTag">NASA dated imagery</span></div>
       <div style="font-size:10px;color:var(--dim);margin-bottom:6px" id="filmLabel">Same date, every year. Click to load.</div>
       <div class="fs" id="filmstrip"></div>
     </div>
@@ -156,6 +154,7 @@
     </div>
   </div>
 </div>
+<script src="north-america/satellite-source.js?v=1"></script>
 <script>
 // ══════════════════════════════════════════════════════
 // EMPIRICAL ICE-OUT DATA
@@ -265,31 +264,35 @@ L.control.zoom({position:'bottomright'}).addTo(map);
 const basemap=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=cb1_2y8f_1_1ee5e3a872c91d0ebf5d7b88',{maxZoom:19,opacity:.4}).addTo(map);
 L.control.attribution({position:'bottomleft',prefix:false}).addAttribution('<a href="https://earthdata.nasa.gov/gibs" target="_blank">NASA GIBS</a> | CARTO').addTo(map);
 
-const LAYERS={modis:{id:'MODIS_Terra_CorrectedReflectance_TrueColor',matrix:'GoogleMapsCompatible_Level9',ext:'jpg',maxN:9,start:2001},viirs:{id:'VIIRS_SNPP_CorrectedReflectance_TrueColor',matrix:'GoogleMapsCompatible_Level9',ext:'jpg',maxN:9,start:2012},aqua:{id:'MODIS_Aqua_CorrectedReflectance_TrueColor',matrix:'GoogleMapsCompatible_Level9',ext:'jpg',maxN:9,start:2003}};
-let curLayer='modis',curDate=new Date(),satTile=null,ndsiTile=null,ndsiOn=false;
-curDate.setDate(curDate.getDate()-1);
-
+const S=window.IceOutSatellite;
+let curLayer='auto',curDate=new Date(S.latest()+'T12:00:00'),satTile=null,ndsiTile=null,ndsiOn=false;
 function fmt(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function gibsUrl(lid,date,mtx,ext){return`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${lid}/default/${date}/${mtx}/{z}/{y}/{x}.${ext}`}
-function isFuture(d){const t=new Date();t.setHours(0,0,0,0);const c=new Date(d);c.setHours(0,0,0,0);return c>t}
-
+function isFuture(d){return fmt(d)>S.latest()}
 function toggleNDSI(){ndsiOn=!ndsiOn;document.getElementById('ndsiBtn').classList.toggle('on',ndsiOn);document.getElementById('ndsiLegend').classList.toggle('show',ndsiOn);updateNDSI()}
-function updateNDSI(){if(ndsiTile){map.removeLayer(ndsiTile);ndsiTile=null}if(!ndsiOn)return;const ds=isFuture(curDate)?fmt((()=>{const d=new Date();d.setDate(d.getDate()-1);return d})()):fmt(curDate);ndsiTile=L.tileLayer(gibsUrl('MODIS_Terra_NDSI_Snow_Cover',ds,'GoogleMapsCompatible_Level8','png'),{maxNativeZoom:8,maxZoom:12,tileSize:256,opacity:.55}).addTo(map)}
-
-function updateAll(){
-  const L_=LAYERS[curLayer],ds=fmt(curDate),future=isFuture(curDate);
-  if(satTile)map.removeLayer(satTile);
-  if(future){const latest=new Date();latest.setDate(latest.getDate()-1);satTile=L.tileLayer(gibsUrl(L_.id,fmt(latest),L_.matrix,L_.ext),{maxNativeZoom:L_.maxN,maxZoom:12,tileSize:256,opacity:.4}).addTo(map)}
-  else{satTile=L.tileLayer(gibsUrl(L_.id,ds,L_.matrix,L_.ext),{maxNativeZoom:L_.maxN,maxZoom:12,tileSize:256,opacity:.95}).addTo(map)}
-  basemap.bringToBack();updateNDSI();
-  document.getElementById('futureOverlay').classList.toggle('show',future);
-  document.getElementById('dateInput').value=ds;
-  const badge=document.getElementById('modeBadge');
-  if(future){badge.className='badge future';badge.textContent='ESTIMATE'}else{const ago=Math.floor((new Date()-curDate)/864e5);if(ago<=2){badge.className='badge live';badge.textContent='RECENT'}else{badge.className='badge hist';badge.textContent='ARCHIVE'}}
-  document.getElementById('histTag').textContent=`${curLayer.toUpperCase()} ${L_.start}-2025`;
-  updateProbs();updateFilmstrip();
+function imageryStatus(text){document.getElementById('satelliteStatus').textContent=text}
+function imageScene(){return S.resolve(curLayer,isFuture(curDate)?S.latest():fmt(curDate),S.latest())}
+function updateNDSI(){
+ if(ndsiTile){map.removeLayer(ndsiTile);ndsiTile=null}
+ if(!ndsiOn)return;
+ const s=imageScene();if(!s?.snow){imageryStatus('Snow-cover imagery unavailable for the chosen sensor and date.');return;}
+ const layer=L.tileLayer(S.url(s.snow,s.date),{maxNativeZoom:8,maxZoom:12,tileSize:256,opacity:.55});
+ ndsiTile=layer;layer.on('tileerror',()=>{if(ndsiTile===layer)imageryStatus(s.label+' '+s.date+' UTC: snow-cover tile unavailable. No ice or snow conclusion.');});layer.addTo(map);
 }
-
+function updateAll(){
+ const ds=fmt(curDate),future=isFuture(curDate),s=imageScene();
+ if(satTile){map.removeLayer(satTile);satTile=null}
+ if(s){
+  const layer=L.tileLayer(S.url(s),{maxNativeZoom:s.maxNativeZoom,maxZoom:12,tileSize:256,opacity:future?.4:.95});
+  satTile=layer;layer.on('tileerror',()=>{if(satTile===layer)imageryStatus(s.label+' '+s.date+' UTC: imagery tile unavailable. Try another sensor or date.');});layer.addTo(map);
+  imageryStatus(s.label+' · requested '+s.date+' UTC. '+(future?'Earlier imagery, not the selected planning date. ':'')+'Clouds and gaps may obscure ice; no verified ice fraction.');
+ }else imageryStatus('Selected satellite has no qualified date range here. Choose automatic source or another sensor/date.');
+ basemap.bringToBack();updateNDSI();
+ document.getElementById('futureOverlay').classList.toggle('show',future);
+ document.getElementById('dateInput').value=ds;
+ const badge=document.getElementById('modeBadge');badge.className='badge '+(future?'future':'hist');badge.textContent=future?'ESTIMATE':'REQUESTED';
+ document.getElementById('histTag').textContent=s?s.label:'Source unavailable';
+ updateProbs();updateFilmstrip();
+}
 // ══════════════════════════════════════════════════════
 // PROBABILITY CARDS (EMPIRICAL)
 // ══════════════════════════════════════════════════════
@@ -323,12 +326,12 @@ function updateFilmstrip(){
   const m=curDate.getMonth(),d=curDate.getDate();
   const label=curDate.toLocaleDateString('en-US',{month:'long',day:'numeric'});
   document.getElementById('filmLabel').innerHTML=`<strong>${label}</strong> across all years. Click to load. Step +/-1 day to distinguish ice from cloud.`;
-  const L_=LAYERS[curLayer],thisYear=new Date().getFullYear(),today=new Date();today.setHours(23,59,59,999);
+  const thisYear=new Date().getFullYear(),today=new Date(S.latest()+'T23:59:59');
   const tz=7,tr=45,tc=33;
   let h='';
-  for(let y=thisYear;y>=L_.start;y--){
+  for(let y=thisYear;y>=2001;y--){
     const dt=new Date(y,m,d);if(dt>today||dt.getMonth()!==m)continue;
-    const ds=fmt(dt),url=`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${L_.id}/default/${ds}/${L_.matrix}/${tz}/${tr}/${tc}.${L_.ext}`;
+    const ds=fmt(dt),s=S.resolve(curLayer,ds,S.latest());if(!s)continue;const url=S.url(s).replace('{z}',tz).replace('{y}',tr).replace('{x}',tc);
     const isActive=(y===curDate.getFullYear());
     const doy=dayOfYear(dt);
     // Empirical prob for Mijin as reference
@@ -337,7 +340,7 @@ function updateFilmstrip(){
     h+=`<div class="fy${isActive?' active':''}" onclick="loadYear(${y})">
       <div class="yr">${y}</div>
       <div class="ft"><img src="${url}" loading="lazy" onerror="this.parentElement.style.background='var(--border)';this.style.display='none'"/></div>
-      <div class="fl">${ds}</div>
+      <div class="fl">${ds} · ${s.label}</div>
       <div class="feb">${pct===null?"Off-season":pct+"% model"}</div>
     </div>`;
   }
@@ -346,7 +349,7 @@ function updateFilmstrip(){
 function loadYear(y){const d=new Date(y,curDate.getMonth(),curDate.getDate());if(d.getMonth()!==curDate.getMonth())return;curDate=d;updateAll()}
 
 function stepDate(n){curDate.setDate(curDate.getDate()+n);updateAll()}
-function setToday(){curDate=new Date();curDate.setDate(curDate.getDate()-1);updateAll()}
+function setToday(){curDate=new Date(S.latest()+'T12:00:00');updateAll()}
 function setLayer(k){curLayer=k;updateAll()}
 document.getElementById('dateInput').addEventListener('change',function(){const d=new Date(this.value+'T12:00:00');if(!Number.isFinite(d.getTime())){this.value=fmt(curDate);return;}curDate=d;updateAll()});
 
