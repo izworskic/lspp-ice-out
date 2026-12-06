@@ -42,7 +42,7 @@
         <div id="map"></div>
         <div class="maptools">
           <label class="control map-date">Imagery <input id="imageryDate" type="date" /></label>
-          <select class="control" id="sensor" aria-label="Satellite sensor"><option value="modis">MODIS Terra</option><option value="viirs">VIIRS SNPP</option><option value="aqua">MODIS Aqua</option></select>
+          <select class="control" id="sensor" aria-label="Satellite sensor"><option value="auto">Automatic · archive / NOAA-21</option><option value="noaa21">VIIRS NOAA-21</option><option value="noaa20">VIIRS NOAA-20</option><option value="modis">MODIS Terra archive</option><option value="viirs">Suomi NPP archive</option><option value="aqua">MODIS Aqua</option></select>
           <button class="control" id="ndsiBtn">NDSI ice/snow</button>
           <button class="control" id="fitBtn">Selected lake</button>
         </div>
@@ -109,7 +109,8 @@
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="lakes.js"></script>
-<script src="app.js?v=lake-search-v4"></script>
+<script src="satellite-source.js?v=1"></script>
+<script src="app.js?v=satellite-continuity-v1"></script>
 <script src="ux.js?v=workspace-v1"></script>
 </body>
 </html>
