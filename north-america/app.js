@@ -17,7 +17,7 @@
   let iceHistory = null;
   const state = {
     lake: benchmarkLakes.find(x=>x.id==='lake-vermilion-mn') || benchmarkLakes[0],
-    weather:null, weatherError:null, physics:null, physicsError:null, targetTouched:false, ndsi:false, sensor:'modis',
+    weather:null, weatherError:null, physics:null, physicsError:null, targetTouched:false, ndsi:false, sensor:'auto',
     searchSeq:0, nearbySeq:0, enrichSeq:0, physicsSeq:0
   };
 
@@ -388,24 +388,22 @@
   }
   benchmarkLakes.forEach(ensureMarker);
 
-  const GIBS={
-    modis:{id:'MODIS_Terra_CorrectedReflectance_TrueColor',matrix:'GoogleMapsCompatible_Level9',ext:'jpg',maxNativeZoom:9},
-    viirs:{id:'VIIRS_SNPP_CorrectedReflectance_TrueColor',matrix:'GoogleMapsCompatible_Level9',ext:'jpg',maxNativeZoom:9},
-    aqua:{id:'MODIS_Aqua_CorrectedReflectance_TrueColor',matrix:'GoogleMapsCompatible_Level9',ext:'jpg',maxNativeZoom:9}
-  };
+  const satellite=window.IceOutSatellite;
   let satLayer=null, ndsiLayer=null;
-  function gibsUrl(id,date,matrix,ext){return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${id}/default/${date}/${matrix}/{z}/{y}/{x}.${ext}`;}
   function updateImagery(){
     const date=$('imageryDate').value;
-    const sensor=GIBS[state.sensor];
-    if(satLayer) map.removeLayer(satLayer);
-    satLayer=L.tileLayer(gibsUrl(sensor.id,date,sensor.matrix,sensor.ext),{tileSize:256,maxNativeZoom:sensor.maxNativeZoom,maxZoom:12,opacity:.82}).addTo(map);
+    if(satLayer){map.removeLayer(satLayer);satLayer=null;}
     if(ndsiLayer){map.removeLayer(ndsiLayer);ndsiLayer=null;}
-    if(state.ndsi){
-      ndsiLayer=L.tileLayer(gibsUrl('MODIS_Terra_NDSI_Snow_Cover',date,'GoogleMapsCompatible_Level8','png'),{tileSize:256,maxNativeZoom:8,maxZoom:12,opacity:.58}).addTo(map);
-      $('legend').textContent='NDSI overlay: higher snow/ice index values are rendered by NASA’s product; cloud/no-decision pixels remain a key limitation. Compare adjacent dates when clouds obscure a lake.';
-    }else{
-      $('legend').textContent='NASA true-color imagery. Step the date backward/forward to separate persistent lake ice from moving cloud. Automatic open-water fraction is intentionally not fabricated in this beta.';
+    const s=satellite.resolve(state.sensor,date,satellite.latest());
+    if(!s){$('legend').textContent='Selected source/date unavailable. Choose automatic source, another satellite or an earlier date. No ice conclusion.';return;}
+    const detail=s.label+' · requested '+date+' UTC. Clouds and gaps may obscure lake ice. No measured open-water fraction.';
+    $('legend').textContent=detail;
+    const layer=L.tileLayer(satellite.url(s),{tileSize:256,maxNativeZoom:9,maxZoom:12,opacity:.82});
+    satLayer=layer;layer.on('tileerror',()=>{if(satLayer===layer)$('legend').textContent=detail+' Imagery tiles unavailable; try another source or date.';});layer.addTo(map);
+    if(state.ndsi&&s.snow){
+      const snow=L.tileLayer(satellite.url(s.snow,date),{tileSize:256,maxNativeZoom:8,maxZoom:12,opacity:.58});
+      ndsiLayer=snow;snow.on('tileerror',()=>{if(ndsiLayer===snow)$('legend').textContent=detail+' NDSI tiles unavailable; do not infer ice-free water.';});snow.addTo(map);
+      $('legend').textContent=detail+' NDSI overlay: snow-cover index, not a measured lake-ice percentage.';
     }
   }
 
@@ -750,7 +748,8 @@
   $('seasonPill').textContent=activeSeason(today)?'LIVE SPRING MODEL':openWaterSeason(today)?'OPEN-WATER SEASON':winterPlanning?`WINTER ${winterLabel} · NEXT SPRING OUTLOOK`:'OFF-SEASON · SPRING OUTLOOK';
   $('seasonPill').classList.toggle('offseason',!activeSeason(today));
   const imageryDefault = activeSeason(today) ? new Date(today.getTime()-86400000) : new Date(now.getFullYear(),3,25);
-  $('imageryDate').value=fmtDate(imageryDefault);
+  $('imageryDate').max=satellite.latest();
+  $('imageryDate').value=satellite.latest();
   $('targetDate').value=fmtDate(initialTarget(state.lake));
   updateImagery(); selectLake(state.lake,false); map.setView([state.lake.lat,state.lake.lng],6);
 })();
