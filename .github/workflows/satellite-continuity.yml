@@ -1,0 +1,39 @@
+name: Ice-out satellite source verification
+on:
+  push:
+    branches: [chatgpt/satellite-continuity]
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'north-america/**'
+      - 'tests/satellite-continuity.test.cjs'
+      - 'tests/satellite-browser.cjs'
+      - '.github/workflows/satellite-continuity.yml'
+permissions:
+  contents: read
+jobs:
+  source-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/satellite-continuity.test.cjs
+      - name: Install isolated browser dependencies
+        run: |
+          npm install --prefix /tmp/ice-out-browser --no-save --ignore-scripts --package-lock=false playwright@1.58.2 leaflet@1.9.4
+          echo "NODE_PATH=/tmp/ice-out-browser/node_modules" >> "$GITHUB_ENV"
+          command -v google-chrome
+      - name: Verify actual mobile and desktop ice-out imagery
+        run: node tests/satellite-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ice-out-satellite-browser
+          path: ${{ runner.temp }}/ice-out-browser/
+          if-no-files-found: warn
+          retention-days: 7
